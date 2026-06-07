@@ -6,7 +6,10 @@ whose hooks live in JSON config. Facts sourced from official docs + repo
 source, June 2026 (see 'hook events <harness>' footer per harness).
 
 USAGE                                       ([agent] = safe for AI agent use)
-  hook                        every configured hook, all harnesses    [agent]
+  hook setup                  first-run: shim ~/bin/hook + PATH + doctor (idempotent)
+  hook                        STATUS dashboard: harnesses, what's set up  [agent]
+  hook list                   every configured hook entry, flattened   [agent]
+  hook which <event>          reverse-lookup: what fires on an event   [agent]
   hook events [harness]       THE CATALOG: events, powers, sharp edges [agent]
   hook <harness>              shorthand for 'hook events <harness>'
   hook add <harness> <event> --command '<cmd>' [--matcher M] [--timeout N]
@@ -15,9 +18,15 @@ USAGE                                       ([agent] = safe for AI agent use)
   hook wire <harness> <event>               connect an event to the actions pipeline
   hook actions [new <name> --on h.event]    files-as-triggers: list / scaffold actions
   hook test <harness> <event> [--index N]   run it NOW with a synthetic payload
-  hook doctor                 validate everything configured           [agent]
+  hook explain <harness> <event>            teach ONE event: payload, how to block, starter
+  hook doctor [--fix]         validate everything (--fix repairs safe issues)  [agent]
   hook log [-n N]             the audit log, human-readable            [agent]
+  hook tail [--verb V]        FOLLOW the log live — watch hooks fire   [agent]
+  hook suggest                usage-driven automation ideas from the log  [agent]
+  hook export [--out F]       portable bundle of your whole setup      [agent]
+  hook import <file>          apply a bundle (snapshot-first)
   hook snapshots [restore <name>]           list / undo any write
+  hook config [init]          show resolved settings / write ~/.hook/config.json  [agent]
   hook agent                  the agent-runtime surface (read verbs + --json) [agent]
   hook help                   this text
 
@@ -40,7 +49,10 @@ HARNESSES
   catalog-only: hermes (consent-guarded YAML — use 'hermes hooks')
   explained:   opencode / pi (code plugins, not config) · openclaw (HOOK.md packages)
 
+OWNED DIR  ~/.hook/  (override $HOOK_HOME; legacy ~/.agenthooks auto-migrated)
+  config.json (hook config) · hook.log · snapshots/ · actions.d/
+
 SAFETY
-  Every write snapshots the previous file to ~/.agenthooks/snapshots/ first.
+  Every write snapshots the previous file to ~/.hook/snapshots/ first.
   Merge-not-clobber: keys this tool doesn't own are never touched.
-  Every invocation logs one JSONL line to ~/.agenthooks/hook.log (HOOK_LOG=0 off).
+  Every invocation logs one JSONL line to ~/.hook/hook.log (HOOK_LOG=0 off).

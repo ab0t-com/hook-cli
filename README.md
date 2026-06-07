@@ -13,7 +13,9 @@ of them.
 
 ```
 curl -fsSL https://raw.githubusercontent.com/ab0t-com/hook-cli/main/install.sh | sh
-hook events            # the verified catalog
+hook setup                                        # shim + PATH + doctor
+hook                                              # status: harnesses + what's wired
+hook events                                       # the verified catalog
 hook wire claude PreToolUse                       # connect an event
 hook actions new block-rm --on claude.PreToolUse  # drop a trigger file
 ```
@@ -45,6 +47,12 @@ one means reading three doc sites and writing raw JSON you can't test.
   and interprets the result the way the harness would. Hooks fail silently in
   production; this is the antidote.
 
+And to **discover** what's there: `hook` (status — which harnesses are
+installed and what's wired), `hook which <event>` (what fires on an event),
+`hook explain <h> <event>` (teach one event), `hook tail` (watch hooks fire
+live, colour-coded), `hook suggest` (usage-driven ideas), `hook export` /
+`import` (portable bundles — share a setup across a team).
+
 **2. An automation pipeline** (triggers & actions)
 
 ```
@@ -52,17 +60,33 @@ hook wire claude PreToolUse                         # connect the event
 hook actions new guard --on claude.PreToolUse       # a file = a trigger
 ```
 
-Drop an executable in `~/.agenthooks/actions.d/<harness>.<event>/` and it runs
-on every fire. Each action receives **one normalized JSON envelope** —
-identical shape no matter which harness fired — on stdin, plus flat `HOOK_*`
-env vars. `exit 2` blocks; `hook` translates that into the harness's native
-shape (Claude `permissionDecision`, Codex `decision.behavior`, Gemini
-exit-2) so **you write the guard once and it works everywhere**. Share an
-action across harnesses by symlinking it into multiple event dirs.
+Drop an executable in `~/.hook/actions.d/<harness>.<event>/` and it runs on
+every fire. Each action receives **one normalized JSON envelope** — identical
+shape no matter which harness fired — on stdin, plus flat `HOOK_*` env vars.
+`exit 2` blocks; `hook` translates that into the harness's native shape
+(Claude `permissionDecision`, Codex `decision.behavior`, Gemini exit-2) so
+**you write the guard once and it works everywhere**. Share an action across
+harnesses by symlinking it into multiple event dirs.
 
 This is the substrate for CI-style policy, audit logging, auto-formatting,
 secret-blocking, notifications — any trigger→action automation over agent
-behavior.
+behavior. (Sending events to a remote webhook or logging endpoint is a
+natural next step — it's just another action, or a forthcoming first-class
+sink.)
+
+## Its own home — `~/.hook/`
+
+```
+~/.hook/
+├── config.json              # layered settings — see `hook config`
+├── hook.log                 # JSONL audit log — `hook log`, `hook tail`
+├── actions.d/<h>.<event>/*  # your trigger files
+└── snapshots/               # every write is undoable — `hook snapshots`
+```
+
+`hook config` resolves settings as **defaults ← config.json ← env**
+(`log`, `action_timeout_sec`, `test_timeout_sec`). Override the dir with
+`$HOOK_HOME`.
 
 ## For AI agents
 
@@ -76,7 +100,7 @@ Refuses to corrupt: every write snapshots the previous file first
 (`hook snapshots restore` undoes any change, itself undoably) · merge-not-
 clobber (foreign config untouched, unit-tested) · `--dry-run` on every
 mutation · `--project` for repo-local configs · actions that error or hang
-**never** block or hang the agent (fail-open, 30s kill) · JSONL audit log
+**never** block or hang the agent (fail-open, timeout-kill) · JSONL audit log
 (`hook log`).
 
 ## Honesty over surface area

@@ -5,11 +5,17 @@ the relevant `v` and get a line in this file's changelog. Stability promise:
 **`--json` output shapes and the state-dir schemas are interfaces**; breaking
 them is a major change.
 
-## 1. State dir — `~/.agenthooks/` (override: `$AGENTHOOKS_HOME`)
+## 1. The owned dir — `~/.hook/` (override: `$HOOK_HOME`; legacy `$AGENTHOOKS_HOME`)
+
+hook owns one directory, named after the binary (like `skill`→`~/.skills`).
+A legacy `~/.agenthooks` is auto-migrated to `~/.hook` once, on first run,
+unless an override env is set.
 
 ```
-~/.agenthooks/
+~/.hook/
+├── config.json              # layered settings (schema §9) — optional
 ├── hook.log                 # audit log, JSONL (schema §2)
+├── actions.d/<harness>.<event>/*   # pipeline trigger files (§7)
 └── snapshots/
     ├── index.jsonl          # snapshot index, JSONL (schema §3)
     └── <name>               # raw copies of files taken before each write
@@ -75,8 +81,12 @@ preceded by a §3 snapshot.
 
 ## 5. `--json` output shapes (the agent interface)
 
+- `hook --json` (status) → `[]HarnessStatus`:
+  `{harness, display, installed, config_seen, manageable, hooks, wired, actions, event_count, note?}`
 - `hook list --json` → `[]Entry`:
   `{harness, scope, event, index, matcher?, type, command, timeout?, name?, file}`
+- `hook which <event> --json` → `[]WhichMatch`:
+  `{harness, event, kind, detail}` (kind: hook | hook→pipeline | action)
 - `hook events --json` → `[]Harness` (the full registry: `Key, Display,
   Manageable, ConfigUser, ConfigProj, TimeoutUnit, Protocol, Explainer,
   Events[]{Name, When, Power, Blockable, Matcher, MatcherValues, Note},
@@ -85,7 +95,10 @@ preceded by a §3 snapshot.
 - `hook test --json` → `[]TestResult`:
   `{harness, event, index, command, exit, duration_ms, stdout, stderr, interpretation}`
 - `hook snapshots --json` → `[]Snapshot` (§3 shape)
-- `hook log --json` → `[]LogEntry` (§2 shape)
+- `hook log --json` / `hook tail --json` → `[]LogEntry` (§2 shape; tail streams them)
+- `hook explain <h> <e> --json` → `{harness, event, when, power, blockable, matcher, note, timeout_unit, protocol, source}`
+- `hook suggest --json` → `{log_entries, suggestions: [{reason, action}]}`
+- `hook export` → a Bundle (§8); `hook import --json` → `{hooks_added, actions_added, skipped, dry_run}`
 
 Errors: non-zero exit + message on stderr. Read verbs (`list`, `events`,
 `doctor`, `log`, `snapshots`) are agent-safe; mutating verbs (`add`, `rm`,
@@ -134,7 +147,41 @@ HOOK_PROMPT HOOK_TOOL_NAME HOOK_TOOL_COMMAND HOOK_TOOL_FILE`.
 First blocking/JSON action wins; later actions don't run. Dispatch fails
 open: internal errors, unknown events, unreadable dirs → allow.
 
+## 8. Bundle (export/import) — schema v1
+
+`hook export` emits, `hook import` applies, a portable setup:
+
+```json
+{"v":1, "created":"2026-06-08T...Z", "source":"<hostname>",
+ "hooks":[ <Entry §5> ... ],
+ "actions":[ {"slot":"claude.PreToolUse", "name":"50-guard.sh",
+              "mode":493, "content":"<base64 script>"} ]}
+```
+
+Import: actions written first (skips existing unless `--force`); hooks re-added
+through the registry-validated, snapshot-first Add path; duplicate hooks
+skipped (idempotent). Binaries the commands invoke do NOT travel — recipient
+must have them. `--dry-run` previews counts, writes nothing.
+
+## 9. config.json — schema v1 (`~/.hook/config.json`)
+
+Layered like the skill CLI: built-in defaults ← config.json ← env. All keys
+optional; absent = built-in. `hook config` shows the resolved values + source;
+`hook config init` writes the defaults file.
+
+```json
+{ "log": true, "action_timeout_sec": 30, "test_timeout_sec": 10 }
+```
+
+| key | default | env override | effect |
+|---|---|---|---|
+| `log` | true | `HOOK_LOG=0` | append to hook.log |
+| `action_timeout_sec` | 30 | — | dispatch kills a pipeline action after this (never hang the agent) |
+| `test_timeout_sec` | 10 | — | `hook test`'s safety timeout |
+
 ## Changelog
 
 - 2026-06-08 — v1: initial spec (log v1, snapshot index v1, json shapes).
 - 2026-06-08 — §7: actions pipeline (envelope v1, action protocol, verdict translation).
+- 2026-06-08 — §8: bundle v1 (export/import); status/which/explain/suggest/tail json shapes; doctor --fix.
+- 2026-06-08 — owned dir renamed ~/.agenthooks → ~/.hook (auto-migrated; $HOOK_HOME); §9 config.json v1 + `hook config`.
