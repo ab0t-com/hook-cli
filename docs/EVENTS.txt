@@ -1,42 +1,48 @@
 Claude Code (claude)  manageable
   config: ~/.claude/settings.json  ·  timeout unit: s  ·  env vars ($TOOL_NAME, $TOOL_INPUT_<field>, $TOOL_OUTPUT, $USER_PROMPT) + JSON stdout; exit 2 + stderr = block
-  EVENT                      BLOCKS  MATCHER                POWER
-  Setup                      yes     init|maintenance       gate setup
-  SessionStart               no      startup|resume|clear|compact inject context (additionalContext)
-  InstructionsLoaded         no      none                   observe
-  UserPromptSubmit           yes     none                   block + inject context
+  EVENT                      BLOCKS  MATCHER   POWER
+  Setup                      yes     enum      gate setup
+    └ one of: init|maintenance
+  SessionStart               no      enum      inject context (additionalContext)
+    └ one of: startup|resume|clear|compact
+  InstructionsLoaded         no      none      observe
+  UserPromptSubmit           yes     none      block + inject context
     └ no matcher — always fires
-  UserPromptExpansion        yes     regex                  block
+  UserPromptExpansion        yes     regex     block
     └ matcher = command name
-  PreToolUse                 yes     tool name              allow|deny|ask|defer + transform args (updatedInput)
-  PermissionRequest          yes     tool name              decide the approval
-  PermissionDenied           no      tool name              hookSpecificOutput.retry=true
-  PostToolUse                no      tool name              decision:block feeds output back to the model
-  PostToolUseFailure         no      tool name              observe/inject
-  PostToolBatch              yes     none                   block
+  PreToolUse                 yes     tool      allow|deny|ask|defer + transform args (updatedInput)
+  PermissionRequest          yes     tool      decide the approval
+  PermissionDenied           no      tool      hookSpecificOutput.retry=true
+  PostToolUse                no      tool      decision:block feeds output back to the model
+  PostToolUseFailure         no      tool      observe/inject
+  PostToolBatch              yes     none      block
     └ input has tool_calls[]
-  MessageDisplay             no      none                   rewrite on-screen text (displayContent)
+  MessageDisplay             no      none      rewrite on-screen text (displayContent)
     └ 10s default timeout
-  SubagentStart              no      regex                  inject context into the subagent
+  SubagentStart              no      regex     inject context into the subagent
     └ matcher = agent type
-  SubagentStop               yes     regex                  decision:block forces another pass
-  PreCompact                 yes     manual|auto            block
-  PostCompact                no      manual|auto            observe
-  ConfigChange               no      user_settings|project_settings|local_settings|policy_settings|skills observe
-  Stop                       yes     none                   decision:block forces continuation
-  StopFailure                no      rate_limit|overloaded  observe only
-  TeammateIdle               no      none                   observe
-  TaskCreated                yes     none                   block (rolls back creation)
-  TaskCompleted              no      none                   observe
-  CwdChanged                 no      none                   observe (old_cwd/new_cwd)
-  FileChanged                no      literal names          observe
+  SubagentStop               yes     regex     decision:block forces another pass
+  PreCompact                 yes     enum      block
+    └ one of: manual|auto
+  PostCompact                no      enum      observe
+    └ one of: manual|auto
+  ConfigChange               no      enum      observe
+    └ one of: user_settings|project_settings|local_settings|policy_settings|skills
+  Stop                       yes     none      decision:block forces continuation
+  StopFailure                no      enum      observe only
+    └ one of: rate_limit|overloaded
+  TeammateIdle               no      none      observe
+  TaskCreated                yes     none      block (rolls back creation)
+  TaskCompleted              no      none      observe
+  CwdChanged                 no      none      observe (old_cwd/new_cwd)
+  FileChanged                no      literal   observe
     └ matcher = literal filenames (.env|.envrc), NOT regex
-  WorktreeCreate             no      none                   observe
-  WorktreeRemove             no      none                   observe
-  Notification               no      none                   observe
-  Elicitation                yes     none                   respond (action/content)
-  ElicitationResult          no      none                   modify the response
-  SessionEnd                 no      none                   observe
+  WorktreeCreate             no      none      observe
+  WorktreeRemove             no      none      observe
+  Notification               no      none      observe
+  Elicitation                yes     none      respond (action/content)
+  ElicitationResult          no      none      modify the response
+  SessionEnd                 no      none      observe
   30 events · source: code.claude.com/docs/en/hooks (verified 2026-06)
   ! UserPromptSubmit takes NO matcher — one configured there is dead weight
   ! 5 handler types exist (command/http/mcp_tool/prompt/agent); this CLI manages type=command
@@ -45,20 +51,20 @@ Claude Code (claude)  manageable
 
 Gemini CLI (gemini)  manageable
   config: ~/.gemini/settings.json  ·  timeout unit: ms  ·  JSON over stdin → JSON over stdout; exit 2 = block (stderr = reason)
-  EVENT                      BLOCKS  MATCHER                POWER
-  SessionStart               no      none                   inject additionalContext (flow-control ignored)
-  SessionEnd                 no      none                   advisory
-  BeforeAgent                yes     none                   block + inject context
-  AfterAgent                 yes     none                   decision:deny forces a retry
-  BeforeModel                yes     none                   block or short-circuit via llm_response
-  AfterModel                 no      none                   observe/modify
+  EVENT                      BLOCKS  MATCHER   POWER
+  SessionStart               no      none      inject additionalContext (flow-control ignored)
+  SessionEnd                 no      none      advisory
+  BeforeAgent                yes     none      block + inject context
+  AfterAgent                 yes     none      decision:deny forces a retry
+  BeforeModel                yes     none      block or short-circuit via llm_response
+  AfterModel                 no      none      observe/modify
     └ fires per streaming chunk
-  BeforeToolSelection        yes     none                   constrain tools via toolConfig
+  BeforeToolSelection        yes     none      constrain tools via toolConfig
     └ no decision/continue/systemMessage support
-  BeforeTool                 yes     tool name              deny/block; continue:false kills the whole loop
-  AfterTool                  no      tool name              inject additionalContext, modify
-  PreCompress                no      none                   advisory
-  Notification               no      none                   advisory
+  BeforeTool                 yes     tool      deny/block; continue:false kills the whole loop
+  AfterTool                  no      tool      inject additionalContext, modify
+  PreCompress                no      none      advisory
+  Notification               no      none      advisory
   11 events · source: geminicli.com/docs/hooks/reference (verified 2026-06)
   ! timeout is MILLISECONDS (default 60000) — the classic cross-harness foot-gun vs Claude/Codex seconds
   ! only tool events (BeforeTool/AfterTool) take a matcher (regex); lifecycle events take none
@@ -68,18 +74,21 @@ Gemini CLI (gemini)  manageable
 
 Codex CLI (codex)  manageable
   config: ~/.codex/hooks.json  ·  timeout unit: s  ·  JSON over stdin (session_id, turn_id, permission_mode, ...) → JSON stdout; exit 2 + stderr = block
-  EVENT                      BLOCKS  MATCHER                POWER
-  SessionStart               no      startup|resume|clear|compact inject developer context
-  UserPromptSubmit           yes     none                   block + inject context
+  EVENT                      BLOCKS  MATCHER   POWER
+  SessionStart               no      enum      inject developer context
+    └ one of: startup|resume|clear|compact
+  UserPromptSubmit           yes     none      block + inject context
     └ matcher ignored for this event
-  PreToolUse                 yes     regex                  permissionDecision allow|deny + transform via updatedInput
-  PermissionRequest          yes     regex                  decision.behavior allow|deny (cannot transform)
-  PostToolUse                no      regex                  decision:block feeds back; continue:false stops processing
-  PreCompact                 yes     manual|auto            continue:false blocks
-  PostCompact                no      manual|auto            observe
-  SubagentStart              no      regex                  inject context (continue:false does NOT stop it)
-  SubagentStop               yes     regex                  decision:block forces another pass (JSON required)
-  Stop                       yes     none                   decision:block forces continuation (JSON required)
+  PreToolUse                 yes     regex     permissionDecision allow|deny + transform via updatedInput
+  PermissionRequest          yes     regex     decision.behavior allow|deny (cannot transform)
+  PostToolUse                no      regex     decision:block feeds back; continue:false stops processing
+  PreCompact                 yes     enum      continue:false blocks
+    └ one of: manual|auto
+  PostCompact                no      enum      observe
+    └ one of: manual|auto
+  SubagentStart              no      regex     inject context (continue:false does NOT stop it)
+  SubagentStop               yes     regex     decision:block forces another pass (JSON required)
+  Stop                       yes     none      decision:block forces continuation (JSON required)
   10 events · source: developers.openai.com/codex/hooks (verified 2026-06)
   ! hooks are OFF by default — requires features.hooks = true in config.toml
   ! hash-based trust: non-managed hooks must be reviewed via /hooks before first run
@@ -94,26 +103,26 @@ Hermes Agent (hermes)  not config-manageable
   allowlist keyed on the command STRING — editing it from outside Hermes would bypass that consent
   flow, so this CLI lists the catalog but does not write the file. Manage with: hermes hooks
   list|test|revoke|doctor. Matcher (regex) applies to pre/post_tool_call ONLY; timeout default 60s max 300.
-  EVENT                      BLOCKS  MATCHER                POWER
-  pre_tool_call              yes     regex                  block ({action:block} / {decision:block})
-  post_tool_call             no      regex                  observe
-  transform_terminal_output  no      none                   string replaces output
-  transform_tool_result      no      none                   string replaces result
-  transform_llm_output       no      none                   string replaces response
-  pre_llm_call               no      none                   {context:...} injects into user message
-  post_llm_call              no      none                   observe
-  pre_api_request            no      none                   observe
-  post_api_request           no      none                   observe
-  api_request_error          no      none                   observe
-  on_session_start           no      none                   observe
-  on_session_end             no      none                   observe
-  on_session_finalize        no      none                   observe
-  on_session_reset           no      none                   observe
-  subagent_start             no      none                   observe
-  subagent_stop              no      none                   observe
-  pre_gateway_dispatch       yes     none                   skip / rewrite / allow
-  pre_approval_request       no      none                   observe
-  post_approval_response     no      none                   observe
+  EVENT                      BLOCKS  MATCHER   POWER
+  pre_tool_call              yes     regex     block ({action:block} / {decision:block})
+  post_tool_call             no      regex     observe
+  transform_terminal_output  no      none      string replaces output
+  transform_tool_result      no      none      string replaces result
+  transform_llm_output       no      none      string replaces response
+  pre_llm_call               no      none      {context:...} injects into user message
+  post_llm_call              no      none      observe
+  pre_api_request            no      none      observe
+  post_api_request           no      none      observe
+  api_request_error          no      none      observe
+  on_session_start           no      none      observe
+  on_session_end             no      none      observe
+  on_session_finalize        no      none      observe
+  on_session_reset           no      none      observe
+  subagent_start             no      none      observe
+  subagent_stop              no      none      observe
+  pre_gateway_dispatch       yes     none      skip / rewrite / allow
+  pre_approval_request       no      none      observe
+  post_approval_response     no      none      observe
   19 events · source: hermes_cli/plugins.py VALID_HOOKS + docs (verified 2026-06)
 
 opencode (opencode)  not config-manageable
