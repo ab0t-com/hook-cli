@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.png" alt="hook — Bell the signalman, a coral signal-bell mascot in a cute signal box, ringing a cream capsule-train through a green-lit doorway while holding one at a red door" width="880">
+  <img src="assets/hero.png" alt="hook — Bell the signalman, a coral signal-bell mascot in a cute signal box, ringing a cream capsule-train through a green-lit doorway while holding one at a coral door" width="880">
 </p>
 
 <h1 align="center">hook</h1>
