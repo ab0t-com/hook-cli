@@ -179,9 +179,35 @@ optional; absent = built-in. `hook config` shows the resolved values + source;
 | `action_timeout_sec` | 30 | — | dispatch kills a pipeline action after this (never hang the agent) |
 | `test_timeout_sec` | 10 | — | `hook test`'s safety timeout |
 
+## 10. Sinks — emit the dispatch envelope (config.json `sinks`)
+
+After normalizing an event, `dispatch` emits the envelope (§7) to every
+matching configured sink — observability that captures every event, even
+blocked ones (emitted before actions run). Fail-open and best-effort: a sink
+never blocks or breaks the agent.
+
+```json
+{ "sinks": [
+  { "type": "log", "path": "~/.hook/events.jsonl", "events": ["*ToolUse*"] }
+]}
+```
+
+| field | meaning |
+|---|---|
+| `type` | `log` (honored now) · `webhook` (**RESERVED** — held for HOOKCLI-008, the remote ingest contract; a webhook sink is parsed but skipped, never silently "live") |
+| `path` | log sink: file the envelope JSONL is appended to (`~/` expanded) |
+| `url` | webhook sink: reserved |
+| `events` | glob over `<harness>.<event>`; empty or `*` = all |
+
+The local `log` sink ships now (zero contract risk). The first-class
+`webhook` sink — config-driven POST with auth/retry/redaction — lands once
+the ingest contract is pinned (HOOKCLI-008 → HOOKCLI-007). Interim bridge
+for remote today: a normal action that `curl`s its stdin envelope.
+
 ## Changelog
 
 - 2026-06-08 — v1: initial spec (log v1, snapshot index v1, json shapes).
 - 2026-06-08 — §7: actions pipeline (envelope v1, action protocol, verdict translation).
 - 2026-06-08 — §8: bundle v1 (export/import); status/which/explain/suggest/tail json shapes; doctor --fix.
 - 2026-06-08 — owned dir renamed ~/.agenthooks → ~/.hook (auto-migrated; $HOOK_HOME); §9 config.json v1 + `hook config`.
+- 2026-06-08 — §10 sinks: local `log` sink shipped; `webhook` reserved (HOOKCLI-008).
