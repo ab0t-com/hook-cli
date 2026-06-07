@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/hero.png" alt="hook — Bell the signalman, a coral signal-bell mascot in a cute signal box, ringing a cream capsule-train through a green-lit doorway while holding one at a red door" width="880">
+</p>
+
 <h1 align="center">hook</h1>
 
 <p align="center"><em>one CLI for every agent harness's lifecycle hooks — and a pipeline to automate them</em></p>
