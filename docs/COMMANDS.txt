@@ -20,8 +20,8 @@ USAGE                                       ([agent] = safe for AI agent use)
   hook test <harness> <event> [--index N]   run it NOW with a synthetic payload
   hook explain <harness> <event>            teach ONE event: payload, how to block, starter
   hook doctor [--fix]         validate everything (--fix repairs safe issues)  [agent]
-  hook log [-n N]             the audit log, human-readable            [agent]
-  hook tail [--verb V]        FOLLOW the log live — watch hooks fire   [agent]
+  hook log [N]             the audit log, human-readable            [agent]
+  hook tail [N] [--verb V]        FOLLOW the log live — watch hooks fire   [agent]
   hook suggest                usage-driven automation ideas from the log  [agent]
   hook export [--out F]       portable bundle of your whole setup      [agent]
   hook import <file>          apply a bundle (snapshot-first)
