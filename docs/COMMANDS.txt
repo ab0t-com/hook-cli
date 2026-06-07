@@ -16,7 +16,8 @@ USAGE                                       ([agent] = safe for AI agent use)
                               wire a hook (registry-validated BEFORE writing)
   hook rm <harness> <event> [--index N]     remove (snapshot-first)
   hook wire <harness> <event>               connect an event to the actions pipeline
-  hook actions [new <name> --on h.event]    files-as-triggers: list / scaffold actions
+  hook actions library                      ready-made guards (add <name> to install)
+  hook actions [add|new <name> --on h.event]  install a guard / scaffold a blank one
   hook test <harness> <event> [--index N]   run it NOW with a synthetic payload
   hook explain <harness> <event>            teach ONE event: payload, how to block, starter
   hook doctor [--fix]         validate everything (--fix repairs safe issues)  [agent]
