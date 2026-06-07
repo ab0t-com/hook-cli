@@ -1,0 +1,61 @@
+# hook — agent bootstrap (llms.txt)
+
+> A single static Go binary that manages AND automates lifecycle hooks across
+> agent harnesses (Claude Code 30 events, Gemini CLI 11, Codex CLI 10,
+> Hermes 19). This file bootstraps an AI agent: install, load the catalog,
+> learn the runtime contract. Everything linked is in this repo.
+
+## What this is
+
+Two tools in one: (1) a hooks MANAGER — the verified cross-harness event
+catalog plus validated add/rm/doctor/test; (2) an automation PIPELINE —
+files-as-triggers where one action runs on every harness via a normalized
+envelope.
+
+## Install (verify, then trust)
+
+    curl -fsSL https://raw.githubusercontent.com/ab0t-com/hook-cli/main/install.sh | sh
+
+POSIX sh, HTTPS-only, refuses to install without a sha256 match against
+release/checksums.txt. Binary: linux-amd64.
+
+## Load the catalog (your operating knowledge)
+
+    hook events --json        # every event: name, blockable, matcher kind +
+                              # values, power, note, per-harness sharp edges,
+                              # timeout unit, wire protocol, source-of-fact
+
+This is static per binary — cache it once per session. For per-claim sources
+behind the catalog, read the harness-extensibility-inventory skill.
+
+## Agent runtime rules (the contract)
+
+Read-only, agent-safe (all take --json; shapes in docs/SPEC.md §5):
+  hook events [harness]   the catalog
+  hook list               everything configured
+  hook doctor             validation findings (exit !=0 only on errors)
+  hook log / hook snapshots
+
+Operator verbs — do NOT loop these; ask the human:
+  add, rm, wire, actions new, snapshots restore, and TEST (it executes
+  configured commands).
+
+Never call `hook dispatch` — that is for harnesses, not for you.
+
+## The pipeline, in three lines
+
+    hook wire <harness> <event>                       # connect event → dispatch
+    hook actions new <name> --on <harness>.<event>    # scaffold a trigger file
+    hook test <harness> <event>                       # dry-fire it
+
+Action protocol (docs/SPEC.md §7): normalized envelope on stdin
+({v,harness,event,session_id,cwd,tool{name,input},prompt}) + HOOK_* env;
+exit 0 allow, exit 2 block (stderr = reason, auto-translated per harness),
+other ignored, >30s killed. Fail-open by design.
+
+## Repo map
+
+- release/      binary + VERSION + checksums.txt (sha256)
+- install.sh    verified installer (read before piping to sh)
+- docs/         COMMANDS.txt · AGENT-API.txt · EVENTS.txt · SPEC.md (schemas)
+- LICENSE       MIT

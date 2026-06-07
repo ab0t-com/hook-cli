@@ -1,0 +1,46 @@
+hook — manage lifecycle hooks across agent harnesses
+
+The verified catalog of every hook event in Claude Code (30), Gemini CLI (11),
+Codex CLI (10) and Hermes (19) — plus add/remove/validate for the harnesses
+whose hooks live in JSON config. Facts sourced from official docs + repo
+source, June 2026 (see 'hook events <harness>' footer per harness).
+
+USAGE                                       ([agent] = safe for AI agent use)
+  hook                        every configured hook, all harnesses    [agent]
+  hook events [harness]       THE CATALOG: events, powers, sharp edges [agent]
+  hook <harness>              shorthand for 'hook events <harness>'
+  hook add <harness> <event> --command '<cmd>' [--matcher M] [--timeout N]
+                              wire a hook (registry-validated BEFORE writing)
+  hook rm <harness> <event> [--index N]     remove (snapshot-first)
+  hook wire <harness> <event>               connect an event to the actions pipeline
+  hook actions [new <name> --on h.event]    files-as-triggers: list / scaffold actions
+  hook test <harness> <event> [--index N]   run it NOW with a synthetic payload
+  hook doctor                 validate everything configured           [agent]
+  hook log [-n N]             the audit log, human-readable            [agent]
+  hook snapshots [restore <name>]           list / undo any write
+  hook agent                  the agent-runtime surface (read verbs + --json) [agent]
+  hook help                   this text
+
+THE PIPELINE (write an action once — it runs on every harness)
+  hook wire claude PreToolUse                          # 1. connect the event
+  hook actions new block-rm --on claude.PreToolUse     # 2. drop a trigger file
+  hook test claude PreToolUse                          # 3. dry-fire it
+  Actions get ONE normalized JSON envelope regardless of harness; dispatch
+  translates verdicts back into each harness's wire shape (exit-2 vs
+  permissionDecision vs decision.behavior — you never memorize these again).
+
+FLAGS
+  --project        target the repo-local config (.claude/.gemini/.codex) instead of ~/
+  --dry-run, -n    preview, change nothing
+  --json           machine-readable output                             [agent]
+  --version        print version
+
+HARNESSES
+  manageable:  claude (settings.json) · gemini (settings.json) · codex (hooks.json)
+  catalog-only: hermes (consent-guarded YAML — use 'hermes hooks')
+  explained:   opencode / pi (code plugins, not config) · openclaw (HOOK.md packages)
+
+SAFETY
+  Every write snapshots the previous file to ~/.agenthooks/snapshots/ first.
+  Merge-not-clobber: keys this tool doesn't own are never touched.
+  Every invocation logs one JSONL line to ~/.agenthooks/hook.log (HOOK_LOG=0 off).

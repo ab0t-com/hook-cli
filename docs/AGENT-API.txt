@@ -1,0 +1,20 @@
+hook — runtime API for AI agents
+  (operator commands like add/rm/wire are at 'hook help')
+
+READ SURFACE (all support --json; stable shapes in docs/SPEC.md §5)
+  hook events [harness] --json   the verified event catalog (registry)
+  hook list --json               everything configured, flattened
+  hook doctor --json             {checked, findings[]} — exit !=0 only on errors
+  hook log --json                audit log entries
+  hook snapshots --json          the undo index
+
+CONVENTIONS
+  · errors: non-zero exit + message on stderr
+  · 'hook events --json' is cheap and static per binary — cache per session
+  · do NOT invoke add/rm/wire/test/snapshots-restore in a loop — operator verbs
+    (test EXECUTES configured commands; treat it as an operator action)
+  · 'hook dispatch' is for HARNESSES to call, never for you
+
+MORE
+  the harness-extensibility-inventory skill carries per-claim sources for
+  every fact in the registry.

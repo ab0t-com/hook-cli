@@ -1,0 +1,140 @@
+# hook — storage & interface spec
+
+The typed contracts this tool reads, writes, and emits. Schema changes bump
+the relevant `v` and get a line in this file's changelog. Stability promise:
+**`--json` output shapes and the state-dir schemas are interfaces**; breaking
+them is a major change.
+
+## 1. State dir — `~/.agenthooks/` (override: `$AGENTHOOKS_HOME`)
+
+```
+~/.agenthooks/
+├── hook.log                 # audit log, JSONL (schema §2)
+└── snapshots/
+    ├── index.jsonl          # snapshot index, JSONL (schema §3)
+    └── <name>               # raw copies of files taken before each write
+```
+
+This tool's own state is append-only: log lines and snapshots are never
+rewritten or pruned automatically.
+
+## 2. Audit log line (`hook.log`) — schema v1
+
+```json
+{"v":1, "ts":"2026-06-08T12:00:00Z", "version":"<binary version>",
+ "verb":"add", "args":"add claude PreToolUse ...", "exit":0, "ms":4}
+```
+
+| field | type | meaning |
+|---|---|---|
+| `v` | int | log schema version (this table = 1) |
+| `ts` | RFC3339 UTC | invocation start |
+| `version` | string | binary version (git describe) |
+| `verb` | string | first non-flag arg ("" for bare status) |
+| `args` | string | full argv, space-joined |
+| `exit` | int | process exit code |
+| `ms` | int | wall duration |
+
+Disable with `HOOK_LOG=0`. Viewer: `hook log [-n N] [--json]`.
+
+## 3. Snapshot index line (`snapshots/index.jsonl`) — schema v1
+
+```json
+{"v":1, "ts":"2026-06-08T12:00:00Z",
+ "file":".claude_settings.json-20260608-120000.123",
+ "target":"/home/u/.claude/settings.json"}
+```
+
+`file` is relative to `snapshots/`; `target` is the absolute path the bytes
+came from. `hook snapshots restore <file>` writes `file`'s bytes back to
+`target` — after first snapshotting `target`'s current content (restores are
+undoable).
+
+## 4. Harness config files (what `add`/`rm` write)
+
+All three manageable harnesses share the group shape (Codex deliberately
+mirrors Claude; Gemini adds `name`):
+
+```json
+{ "hooks": { "<EventName>": [
+  { "matcher": "<optional>",
+    "hooks": [ { "type": "command", "command": "<sh>", "timeout": <int>,
+                 "name": "<gemini only>" } ] }
+] } }
+```
+
+| harness | file (user / --project) | timeout unit |
+|---|---|---|
+| claude | `~/.claude/settings.json` / `.claude/settings.json` | seconds |
+| gemini | `~/.gemini/settings.json` / `.gemini/settings.json` | **milliseconds** |
+| codex | `~/.codex/hooks.json` / `.codex/hooks.json` | seconds (+ requires `features.hooks=true` in config.toml) |
+
+Invariants (unit-tested): merge-not-clobber — keys/groups not written by this
+tool are byte-preserved; emptied containers are cleaned up; every write is
+preceded by a §3 snapshot.
+
+## 5. `--json` output shapes (the agent interface)
+
+- `hook list --json` → `[]Entry`:
+  `{harness, scope, event, index, matcher?, type, command, timeout?, name?, file}`
+- `hook events --json` → `[]Harness` (the full registry: `Key, Display,
+  Manageable, ConfigUser, ConfigProj, TimeoutUnit, Protocol, Explainer,
+  Events[]{Name, When, Power, Blockable, Matcher, MatcherValues, Note},
+  SharpEdges, SourceOfFact`)
+- `hook doctor --json` → `{checked: int, findings: []{level, harness, where, problem, fix?}}`
+- `hook test --json` → `[]TestResult`:
+  `{harness, event, index, command, exit, duration_ms, stdout, stderr, interpretation}`
+- `hook snapshots --json` → `[]Snapshot` (§3 shape)
+- `hook log --json` → `[]LogEntry` (§2 shape)
+
+Errors: non-zero exit + message on stderr. Read verbs (`list`, `events`,
+`doctor`, `log`, `snapshots`) are agent-safe; mutating verbs (`add`, `rm`,
+`snapshots restore`, `test` — it EXECUTES commands) are operator verbs.
+
+## 6. Registry semantics
+
+The embedded registry (internal/registry) is the verified June-2026 catalog:
+claude=30, gemini=11, codex=10, hermes=19 events (counts pinned by test —
+editing the registry without updating the test fails CI on purpose). Matcher
+kinds: `none | tool | enum(values) | literal | regex`. Non-manageable
+harnesses MUST carry an `Explainer` (also test-pinned): never a fake config
+surface, always a why and a where-instead.
+
+## 7. The actions pipeline (envelope v1 + action protocol)
+
+`hook wire <harness> <event>` installs `hook dispatch <harness> <event>` as
+the hook command. Dispatch normalizes → runs `actions.d/<harness>.<event>/*`
+(executables, lexical order) → translates the verdict.
+
+**Envelope — schema v1** (stdin to every action, identical across harnesses):
+
+```json
+{"v":1, "harness":"claude", "event":"PreToolUse",
+ "session_id":"...", "cwd":"/repo",
+ "tool":{"name":"Bash","input":{"command":"rm -rf /"},"output":""},
+ "prompt":"", "raw":{ "...harness-native payload (stdin harnesses only)..." }}
+```
+
+Field sources: claude ← env vars (`TOOL_INPUT_*` lower-cased into
+`tool.input`); gemini/codex ← stdin JSON (kept verbatim under `raw`).
+
+**Flat env (convenience):** `HOOK_HARNESS HOOK_EVENT HOOK_SESSION_ID HOOK_CWD
+HOOK_PROMPT HOOK_TOOL_NAME HOOK_TOOL_COMMAND HOOK_TOOL_FILE`.
+
+**Verdict contract:**
+
+| action does | dispatch delivers |
+|---|---|
+| exit 0, no stdout | allow (silent) |
+| exit 0, stdout JSON | passthrough verbatim (power users) — first wins |
+| exit 2 | BLOCK; stderr = reason, translated per harness+event: claude/codex `PreToolUse` → `hookSpecificOutput.permissionDecision=deny`; codex `PermissionRequest` → `decision.behavior=deny`; other claude/codex → `{"decision":"block","reason"}`; gemini → exit 2 + stderr |
+| other exit | ignored (broken action ≠ broken agent) |
+| >30s | killed (hung action ≠ hung agent) |
+
+First blocking/JSON action wins; later actions don't run. Dispatch fails
+open: internal errors, unknown events, unreadable dirs → allow.
+
+## Changelog
+
+- 2026-06-08 — v1: initial spec (log v1, snapshot index v1, json shapes).
+- 2026-06-08 — §7: actions pipeline (envelope v1, action protocol, verdict translation).

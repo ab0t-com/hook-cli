@@ -1,0 +1,7 @@
+.claude/
+.idea/
+.vscode/
+.DS_Store
+*.tmp
+*.log
+# release/hook is intentionally committed — the built binary is the point.
